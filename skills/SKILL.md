@@ -66,7 +66,6 @@ return [
             'log_file' => storage_path('logs/swoole_http.log'),
             'log_level' => SWOOLE_LOG_WARNING,
             'package_max_length' => 10 * 1024 * 1024,
-            'upload_max_filesize' => 20 * 1024 * 1024,
         ],
     ],
 ];
@@ -158,13 +157,37 @@ Octane::tick('metrics-flush', fn () => app(MetricsBuffer::class)->flush())
     ->seconds(10);
 
 Octane::tick('health-check', fn () => pingExternalServices())
-    ->minutes(1);
+    ->seconds(60);
+```
 
-// In-memory table for cross-worker state
-Octane::table('rate_limits', function ($table) {
-    $table->column('attempts', 'int');
-    $table->create(1000);
-});
+### Swoole Tables (Cross-Worker State)
+
+Define tables in your Octane config — they are shared across all workers:
+
+```php
+// config/octane.php
+'tables' => [
+    // Format: 'name:rows' => ['column' => 'type']
+    'rate_limits:1000' => [
+        'attempts' => 'int',
+        'last_attempt' => 'int',
+    ],
+],
+```
+
+Access tables from anywhere in your application:
+
+```php
+use Laravel\Octane\Facades\Octane;
+
+// Write to table
+Octane::table('rate_limits')->set('user:1', [
+    'attempts' => 5,
+    'last_attempt' => time(),
+]);
+
+// Read from table
+$record = Octane::table('rate_limits')->get('user:1');
 ```
 
 ## Anti-Patterns
